@@ -283,7 +283,7 @@ Conversation URLs are transient recovery data. They may appear in the immediate 
 
 ```
 Gemini → ChatGPT → Claude → Grok → Kimi → Qwen → MiniMax → ChatGLM → Doubao → MiMo → DeepSeek → Muse
-(newest Argon + high reasoning default)                            (last resort)
+(newest Hydrogen + high reasoning default; Argon fallback)         (last resort)
 ```
 
 First available provider wins. Each step falls through ONLY on confirmed unavailability (quota/auth/model-degraded), never on transient network errors.
@@ -301,14 +301,14 @@ First available provider wins. Each step falls through ONLY on confirmed unavail
 | **L3: 模型质量** | Pro/高级模型是否可用 | Gemini 特有，其他 provider 跳过 |
 
 ### Gemini 特殊处理
-Gemini 默认使用并**必须验证选中当前菜单里最新的 Argon（newest Argon，非 Flash/Lite/Pro/Ultra/Spark，亦非泛型 composer「Argon」）及高推理（high reasoning：当前 UI 的 High / 高階 / 延伸思考 同类控件）**。`Flash`、`Flash-Lite`、`Pro`、`Ultra`、`Spark`、标准思考与任何复用 tab 上的既有状态都不满足默认契约。不要硬钉字面 `4 Argon`——菜单里实际有的最新 Argon 才是默认。遗留的 `AGENTCHAT_GEMINI_MODEL=flash` **不会**继续强迫 Flash + 延伸思考，而是别名到 Argon 默认。
-模型激活策略（2026-10-14；v36 的 newest-full-Flash 默认已被取代）：
-1. **newest Argon + high reasoning**（默认，未设 / `argon` / 遗留 `flash`）— 仅在 Gemini 已验证菜单中确认「最新 Argon」与「高推理」两项均勾选后发送 prompt
-2. **Pro Extended Thinking**（`AGENTCHAT_GEMINI_MODEL=pro`）— 深度推理 + 延伸思考；Pro 不可用时只降级到已验证的 **newest Argon + high reasoning**
+Gemini 默认使用并**必须验证选中当前菜单里最新的 Hydrogen（newest Hydrogen，非 Neon/Flash/Lite/Pro/Ultra/Spark，亦非泛型 composer「Hydrogen」）及高推理（high reasoning：当前 UI 的 High / 高 / 詳盡徹底 / 高階 / 延伸思考 同类控件）**。`Neon`、`Flash`、`Flash-Lite`、`Pro`、`Ultra`、`Spark`、标准思考与任何复用 tab 上的既有状态都不满足默认契约。不要硬钉字面 `4 Hydrogen`——菜单里实际有的最新 Hydrogen 才是默认。菜单里没有 Hydrogen 时才回退到 newest Argon。遗留的 `AGENTCHAT_GEMINI_MODEL=flash` **不会**继续强迫 Flash + 延伸思考，而是别名到 Hydrogen 默认。
+模型激活策略（2026-12-03；Argon 默认已被 Hydrogen 取代，Argon 仅作缺席回退）：
+1. **newest Hydrogen + high reasoning**（默认，未设 / `hydrogen` / `argon` / 遗留 `flash`）— 仅在 Gemini 已验证菜单中确认「最新 Hydrogen」与「高推理」两项均勾选后发送 prompt；无 Hydrogen 时回退 newest Argon + 高推理
+2. **Pro Extended Thinking**（`AGENTCHAT_GEMINI_MODEL=pro`）— 深度推理 + 延伸思考；Pro 不可用时只降级到已验证的 **newest Hydrogen + high reasoning**
 3. **newest full Flash + high reasoning**（`AGENTCHAT_GEMINI_MODEL=full-flash`）— 显式 opt-in，仅当菜单里仍有完整 Flash
 4. **Composer 任務 (default)** — `AGENTCHAT_GEMINI_COMPOSER_MODE` 未设或为 `task` 时，模型验证之后必须点选并验证输入框下方的 **任務 / Task** chip（自定义 MCP / @ 连接器只在此模式绑定）。`chat`（對話 / Chat）为显式 opt-in。顶层 `@` 芯片是连接器（WebCodex Local Projects、SkillWiki）；**GrokSearch / trends 是 WebCodex 内部 project/server，不是额外的 `@` 芯片**。适配器在 Task 验证后按 `geminiMcpLayers.js` 分类并写入 `cfg.mcp_connectors` / `cfg.mcp_inner_projects`。
 5. **Task 必须插入 `@Webcodex Local Projects`** — 自定义 `input()` 在 `fill('')` 清空之后打 `@Webcodex` 并只点 WebCodex Local Projects 行，再用键盘追加 prompt（与 ChatGPT `@Web search` 相同：paste/fill 会抹掉 mention）。缺芯片则 `ERR_MODEL_DEGRADED`。`AGENTCHAT_GEMINI_NO_MCP_MENTION=1` 可关闭。不要点 SkillWiki / GrokSearch / trends，也不要对内建工具第一行按 Enter。
-6. 无法选择或验证请求的状态（模型、composer 模式、或 Task mention）→ Gemini 本轮失败，正常 fallback chain 交给下一个 provider；绝不以 Flash / Pro / Spark / 标准思考 / 页面现有模型冒充默认 Argon，也绝不以未验证的 對話 chip 冒充 任務。Composer 上泛型「Argon」「Flash」aria 只是诊断，不能代替两条已选菜单行的验证。
+6. 无法选择或验证请求的状态（模型、composer 模式、或 Task mention）→ Gemini 本轮失败，正常 fallback chain 交给下一个 provider；绝不以 Neon / Flash / Pro / Spark / 标准思考 / 页面现有模型冒充默认 Hydrogen，也绝不以未验证的 對話 chip 冒充 任務。Composer 上泛型「Hydrogen」「Argon」「Flash」aria 只是诊断，不能代替两条已选菜单行的验证。
 
 降级触发条件由各 adapter 的 `quotaPatterns` 定义（`lib/providers/adapters/<name>.js`），
 是权威来源。SKILL.md 不再维护第二份副本（过去已出现与代码不一致的漂移）。
@@ -469,7 +469,7 @@ Python SDK (`agentchat/session.py`) parses `AGENTCHAT_STATE` (then the receipt).
   "checked_at": "2026-10-11T00:00:00.000Z",
   "provider_used": "Gemini",
   "fallback_chain": ["gemini"],
-  "model_used": "Argon",
+  "model_used": "Hydrogen",
   "total_ms": 1500,
   "exit": 0,
   "run_id": "ac-xxxxxxxxxxxx"
@@ -541,7 +541,7 @@ index.js
    失败后关闭当前 tab，为下一个 provider 创建新 tab。
 3. **Quota detection via DOM** — 不依赖 HTTP 状态码，而是检查页面 DOM 内容判断是否被限流。
 4. **No cross-provider context** — 不对不同 provider 之间传递上下文。每次都是独立的 prompt。
-5. **Verified newest Argon + high reasoning default; Pro / full-flash opt-in** — Gemini 默认必须在已验证模型菜单中确认 **当前最新的 Argon** 与 **高推理** 都已选中（不钉死 4）；无法验证任一项则本 provider 失败并降级，绝不使用 Flash、Pro、Spark 或标准思考伪装成功。遗留 `AGENTCHAT_GEMINI_MODEL=flash` 别名到 Argon。Pro Extended 通过 `AGENTCHAT_GEMINI_MODEL=pro` 显式启用；完整 Flash 通过 `full-flash` 显式启用。
+5. **Verified newest Hydrogen + high reasoning default; Pro / full-flash opt-in** — Gemini 默认必须在已验证模型菜单中确认 **当前最新的 Hydrogen** 与 **高推理** 都已选中（不钉死 4）；无 Hydrogen 时回退 Argon。无法验证任一项则本 provider 失败并降级，绝不使用 Neon、Flash、Pro、Spark 或标准思考伪装成功。遗留 `AGENTCHAT_GEMINI_MODEL=flash` 别名到 Hydrogen。Pro Extended 通过 `AGENTCHAT_GEMINI_MODEL=pro` 显式启用；完整 Flash 通过 `full-flash` 显式启用。
 
 ---
 
@@ -551,7 +551,7 @@ index.js
 
 | Provider | 关键差异 | 详见 |
 |----------|---------|------|
-| **Gemini** | 默认严格选中并复开菜单验证 **菜单内最新 Argon + 高推理**（不钉 4；Composer 泛型 Argon/Flash aria 不是证明）；Pro Extended opt-in (`AGENTCHAT_GEMINI_MODEL=pro`)、完整 Flash opt-in (`full-flash`)、bursty 输出检测、120s stop-btn 延长、Action Toolbar 完成锚点、搜索→回答间隙 grace re-read | `adapters/gemini.js` |
+| **Gemini** | 默认严格选中并复开菜单验证 **菜单内最新 Hydrogen + 高推理**（不钉 4；无 Hydrogen 时 Argon；Composer 泛型 Hydrogen/Argon/Flash aria 不是证明）；Pro Extended opt-in (`AGENTCHAT_GEMINI_MODEL=pro`)、完整 Flash opt-in (`full-flash`)、bursty 输出检测、120s stop-btn 延长、Action Toolbar 完成锚点、搜索→回答间隙 grace re-read | `adapters/gemini.js` |
 | **ChatGPT** | 3 层输入策略 (clipboard→simulated paste→chunked keyboard)、React 发送按钮状态验证 | `adapters/chatgpt.js` |
 | **Claude** | ProseMirror 编辑器、"Thinking" 占位符过滤、嵌入搜索块剥离 | `adapters/claude.js` |
 | **Qwen** | React SPA 3s 延迟、stop-btn detached 模式、模型名前缀剥离 | `adapters/qwen.js` |

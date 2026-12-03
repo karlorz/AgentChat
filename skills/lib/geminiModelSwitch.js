@@ -74,11 +74,17 @@ const isProExtendedAria = (t) => /\bPro\b/i.test(String(t || '')) && includesExt
 const proDesc           = () => asRe(L.txt('proDesc'));
 const modelBtnSelector  = () => L.modelBtnCSS();
 
-// Default model is the newest Argon item actually present in the verified
-// model menu, plus independently selected high reasoning. Do not pin a
-// literal version (e.g. 4 Argon): the live menu label is the source of
-// truth. Never Lite/Pro/Ultra/Flash/Spark, and never treat generic composer
-// "Argon" / "Flash" aria as proof — inspect checked menu rows.
+// Default model is the newest Hydrogen item actually present in the
+// verified model menu (live 2026-12-03: 日常協助 / 4 Hydrogen), plus
+// independently selected high reasoning. Argon is the previous daily-model
+// name and remains a fallback when Hydrogen is absent. Do not pin a
+// literal version. Never Lite/Pro/Ultra/Flash/Spark/Neon, and never treat
+// generic composer "Hydrogen" / "Argon" / "Flash" aria as proof —
+// inspect checked menu rows.
+const DEFAULT_HYDROGEN_MODEL = Object.freeze({
+    id: 'newest-hydrogen',
+    displayName: 'newest Hydrogen',
+});
 const DEFAULT_ARGON_MODEL = Object.freeze({
     id: 'newest-argon',
     displayName: 'newest Argon',
@@ -93,20 +99,22 @@ const DEFAULT_FLASH_MODEL = Object.freeze({
 const FLASH_TIER_RE = /\b(?:Lite|Pro|Ultra)\b/i;
 const FLASH_WORD_RE = /\bFlash\b/i;
 const ARGON_WORD_RE = /\bArgon\b/i;
-const ARGON_EXCLUDE_RE = /\b(?:Lite|Flash|Pro|Ultra|Spark)\b/i;
+const ARGON_EXCLUDE_RE = /\b(?:Lite|Flash|Pro|Ultra|Spark|Hydrogen|Neon)\b/i;
+const HYDROGEN_WORD_RE = /\bHydrogen\b/i;
+const HYDROGEN_EXCLUDE_RE = /\b(?:Lite|Flash|Pro|Ultra|Spark|Argon|Neon)\b/i;
 const LEADING_VERSION_RE = /^(\d+(?:\.\d+)*)/;
 
 /**
  * Map AGENTCHAT_GEMINI_MODEL to a routing key.
- * Unset, `argon`, `default`, and the legacy documented default `flash` all
- * mean newest Argon + high reasoning so an installed `.env` of
- * AGENTCHAT_GEMINI_MODEL=flash cannot keep forcing Flash + Extended Thinking.
- * Explicit opt-in: `pro`, `full-flash`.
+ * Unset, `hydrogen`, `argon`, `default`, and the legacy documented default
+ * `flash` all mean newest Hydrogen (Argon fallback) + high reasoning so an
+ * installed `.env` of AGENTCHAT_GEMINI_MODEL=flash cannot keep forcing
+ * Flash + Extended Thinking. Explicit opt-in: `pro`, `full-flash`.
  */
 function resolveGeminiModelChoice(raw) {
     const source = arguments.length > 0 ? raw : process.env.AGENTCHAT_GEMINI_MODEL;
     const v = String(source == null ? '' : source).trim().toLowerCase();
-    if (!v || v === 'argon' || v === 'flash' || v === 'default') return 'argon';
+    if (!v || v === 'argon' || v === 'hydrogen' || v === 'flash' || v === 'default') return 'argon';
     return v;
 }
 
@@ -172,19 +180,35 @@ function pickNewestFullFlash(items) {
     return pickNewestMatching(items, isDefaultFlashText, parseLeadingModelVersion, false);
 }
 
-function parseArgonVersion(text) {
+function parseNamedModelVersion(text, name) {
     const normalized = normalizeMenuText(text);
-    const before = normalized.match(/(\d+(?:\.\d+)*)\s+Argon\b/i);
+    const nameRe = String(name || '').replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    const before = normalized.match(new RegExp(`(\\d+(?:\\.\\d+)*)\\s+${nameRe}\\b`, 'i'));
     if (before) return before[1];
-    const after = normalized.match(/\bArgon\s+(\d+(?:\.\d+)*)/i);
+    const after = normalized.match(new RegExp(`\\b${nameRe}\\s+(\\d+(?:\\.\\d+)*)`, 'i'));
     if (after) return after[1];
     return parseLeadingModelVersion(normalized);
+}
+
+function parseArgonVersion(text) {
+    return parseNamedModelVersion(text, 'Argon');
+}
+
+function parseHydrogenVersion(text) {
+    return parseNamedModelVersion(text, 'Hydrogen');
 }
 
 function isDefaultArgonText(text) {
     const normalized = normalizeMenuText(text);
     if (!ARGON_WORD_RE.test(normalized)) return false;
     if (ARGON_EXCLUDE_RE.test(normalized)) return false;
+    return true;
+}
+
+function isDefaultHydrogenText(text) {
+    const normalized = normalizeMenuText(text);
+    if (!HYDROGEN_WORD_RE.test(normalized)) return false;
+    if (HYDROGEN_EXCLUDE_RE.test(normalized)) return false;
     return true;
 }
 
@@ -199,8 +223,35 @@ function argonMenuLabel(itemOrText) {
     return DEFAULT_ARGON_MODEL.displayName;
 }
 
+function hydrogenMenuLabel(itemOrText) {
+    const text = (typeof itemOrText === 'string' || itemOrText == null)
+        ? itemOrText
+        : itemOrText.text;
+    const normalized = normalizeMenuText(text);
+    const m = normalized.match(/(\d+(?:\.\d+)*)\s+Hydrogen\b/i);
+    if (m) return `${m[1]} Hydrogen`;
+    if (HYDROGEN_WORD_RE.test(normalized)) return 'Hydrogen';
+    return DEFAULT_HYDROGEN_MODEL.displayName;
+}
+
+function dailyMenuLabel(itemOrText) {
+    const text = (typeof itemOrText === 'string' || itemOrText == null)
+        ? itemOrText
+        : itemOrText.text;
+    const normalized = normalizeMenuText(text);
+    if (HYDROGEN_WORD_RE.test(normalized)) return hydrogenMenuLabel(normalized);
+    if (ARGON_WORD_RE.test(normalized)) return argonMenuLabel(normalized);
+    return DEFAULT_HYDROGEN_MODEL.displayName;
+}
+
+function pickNewestHydrogen(items) {
+    return pickNewestMatching(items, isDefaultHydrogenText, parseHydrogenVersion, true);
+}
+
 function pickNewestArgon(items) {
-    return pickNewestMatching(items, isDefaultArgonText, parseArgonVersion, true);
+    // Hydrogen is the current Gemini daily model; Argon remains fallback.
+    return pickNewestHydrogen(items)
+        || pickNewestMatching(items, isDefaultArgonText, parseArgonVersion, true);
 }
 
 function isSelectedGeminiModelItem(item) {
@@ -217,11 +268,15 @@ function isDefaultArgonItem(item) {
     return isSelectedGeminiModelItem(item) && isDefaultArgonText(item.text);
 }
 
+function isDefaultHydrogenItem(item) {
+    return isSelectedGeminiModelItem(item) && isDefaultHydrogenText(item.text);
+}
+
 const EXTENDED_THINKING_RE = /(?:延伸思考|延長思考|扩展思考|Extended\s+thinking|拡張思考)/i;
 // Live zh-TW Argon submenu (2026-10-14): "高 詳盡徹底" — not a bare 高.
 const HIGH_LEVEL_RE = /(?:High\s+reasoning|Thinking\s*(?:level|effort|mode)?\s*[:·\-–]?\s*High|\bHigh\b|^高(?:\s|$)|詳盡徹底|高階(?:推理|思考|模式)?|高推理|高度思考|高強度思考|深度思考|進階思考|Think\s+longer|More\s+thinking)/i;
 const THINKING_PARENT_RE = /^(?:思考程度|思考水平|思考水準|思考等级|思考等級|思考レベル|Thinking(?:\s+(?:level|effort|mode))?)(?:\s|$)/i;
-const LOW_MEDIUM_RE = /(?:\bLow\b|\bMedium\b|\bFast\b|^低(?:\s|$)|快捷高效|^中等(?:\s|$)|深度適中|快速思考)/i;
+const LOW_MEDIUM_RE = /(?:\bLow\b|\bMedium\b|\bFast\b|^低(?:\s|$)|快捷高效|快速高效|^中等(?:\s|$)|深度適中|快速思考)/i;
 // High reasoning is the current Gemini UI control for high/extended
 // reasoning on Argon. Keep the Flash-era Extended Thinking labels as the
 // same family so a renamed row still counts; do not require a Flash-only
@@ -392,7 +447,7 @@ const MODEL_BTN_CANDIDATES = [
 
 /** L3: Model-related keywords for heuristic button text/aria scanning. */
 const MODEL_KEYWORDS = [
-    'Pro', 'Flash', 'Argon', 'Thinking', 'Extended', 'Standard',
+    'Pro', 'Flash', 'Argon', 'Hydrogen', 'Neon', 'Thinking', 'Extended', 'Standard',
     'Advanced', 'Fast', 'High',
     '扩展', '延長', '延伸', '拡張', '思考', '模型', '模式', 'モデル', '高階',
     '2.5', '3.0', '2.0', '3.5', '3.1', '3.6', '3.7', '3.8', '4',
@@ -1196,6 +1251,7 @@ async function ensureVerifiedMenuModel(page, onLog, spec) {
         labelOf,
         fallbackLabel,
         kind,
+        onVerifiedModel,
     } = spec;
 
     if (!L.locale) {
@@ -1278,6 +1334,7 @@ async function ensureVerifiedMenuModel(page, onLog, spec) {
         await page.keyboard.press('Escape').catch(() => {});
         if (lastState && isVerifiedState(lastState)) {
             log(`gemini: verified ${kind} state "${chosenLabel}" + high reasoning.`);
+            if (onVerifiedModel) onVerifiedModel(pick(lastState));
             return true;
         }
         await page.waitForTimeout(350);
@@ -1298,13 +1355,14 @@ async function ensureVerifiedMenuModel(page, onLog, spec) {
  * @param {(msg: string) => void} [onLog] — log callback
  * @returns {Promise<boolean>} true only when newest Argon and high reasoning are active
  */
-async function ensureArgon(page, onLog) {
+async function ensureArgon(page, onLog, onVerifiedModel) {
     return ensureVerifiedMenuModel(page, onLog, {
         pick: pickNewestArgon,
         isVerifiedState: isDefaultArgonHighMenuState,
-        labelOf: argonMenuLabel,
-        fallbackLabel: DEFAULT_ARGON_MODEL.displayName,
-        kind: 'Argon',
+        labelOf: dailyMenuLabel,
+        fallbackLabel: DEFAULT_HYDROGEN_MODEL.displayName,
+        kind: 'Hydrogen',
+        onVerifiedModel,
     });
 }
 
@@ -1328,14 +1386,21 @@ async function ensureFlash(page, onLog) {
 }
 
 module.exports = {
+    DEFAULT_HYDROGEN_MODEL,
     DEFAULT_ARGON_MODEL,
     DEFAULT_FLASH_MODEL,
     resolveGeminiModelChoice,
     isDefaultArgonText,
     isDefaultArgonItem,
+    isDefaultHydrogenText,
+    isDefaultHydrogenItem,
     pickNewestArgon,
+    pickNewestHydrogen,
     parseArgonVersion,
+    parseHydrogenVersion,
     argonMenuLabel,
+    hydrogenMenuLabel,
+    dailyMenuLabel,
     isDefaultArgonHighMenuState,
     isDefaultFlashText,
     isDefaultFlashItem,

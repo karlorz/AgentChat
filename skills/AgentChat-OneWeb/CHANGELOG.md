@@ -1,5 +1,12 @@
 # AgentChat-OneWeb Changelog
 
+## 2026-12-03 — Gemini default is newest Hydrogen + high reasoning
+- **[P0] Overlay false block (`adapters/gemini.js`)**: live Gemini empty-state greeting `你有什麼需要幫手？` matches OVERLAY_SEL (`[class*="overlay"]`) with no close button. `overlay_check` returned `unrecognized overlay stuck` and Gemini exited 9 before the model picker ran (receipt `ac-6b11028f35467b4afacf209e`). Skip that greeting family and `skipUndismissableFurniture`, same as ChatGPT `What can I help with`.
+- **[P0] Hydrogen default (`geminiModelSwitch.js`)**: live Gemini composer (2026-12-03) exposes **日常協助 / 4 Hydrogen** and **更深入的分析 / 4 Neon**, not Argon. Default now selects the **newest Hydrogen item in the verified model menu** plus **高 / 詳盡徹底**. Argon remains fallback when Hydrogen is absent. Neon is not the default. Composer generic "Hydrogen" aria is diagnostics only; checked menu rows are the proof.
+- **[P0] `AGENTCHAT_GEMINI_MODEL` routing**: unset / `hydrogen` / `argon` / `default` / legacy `flash` all resolve to the Hydrogen daily path. Explicit opt-in remains `pro` and `full-flash`.
+- **[fix] Receipt accuracy**: `model_used` reflects the verified daily model, reporting `Argon` when Hydrogen is absent and the Argon fallback is used.
+- **[test]** `test_gemini_model_switch.js` live Hydrogen+Neon fixture; `test_gemini_overlay_furniture.js`.
+
 ## 2026-10-21 — Muse image upload via composer file input
 - **[P0] CSP clipboard miss (`providerFactory.js`)**: muse.ai rejects `fetch('data:…')`, so both clipboard paste tiers died before an attachment existed. New `attachImagesViaFileInput` walks up from the editor to the first ancestor `input[type=file]`, `setInputFiles`s the paths in one call, and confirms against a page-wide attachment-chip count (baseline + N). Adapter `imageUpload: 'file-input'` skips clipboard; other providers keep clipboard first with file-input as fallback. Chip selector is `imageUploadConfirmSelector` on the adapter.
 - **[test]** `test_muse_image_upload.js`.

@@ -2,11 +2,12 @@
  * Gemini provider adapter config.
  *
  * Key differences from standard pipeline:
- *   - Model activation (preInputHook): default is verified newest Argon
- *     plus high reasoning; Pro Extended is opt-in with Argon fallback;
- *     full-flash is opt-in. Fails honestly rather than sending under a
- *     stale tab selection. Legacy AGENTCHAT_GEMINI_MODEL=flash aliases
- *     to Argon so it cannot keep forcing Flash + Extended Thinking.
+ *   - Model activation (preInputHook): default is verified newest Hydrogen
+ *     (Argon fallback) plus high reasoning; Pro Extended is opt-in with
+ *     Hydrogen/Argon fallback; full-flash is opt-in. Fails honestly rather
+ *     than sending under a stale tab selection. Legacy
+ *     AGENTCHAT_GEMINI_MODEL=flash aliases to the Hydrogen default so it
+ *     cannot keep forcing Flash + Extended Thinking.
  *   - Composer mode (preInputHook, after model verify): default Task
  *     (任務) so custom MCP / connectors bind; Chat (對話) is opt-in via
  *     AGENTCHAT_GEMINI_COMPOSER_MODE=chat. Unverified mode fail-closes
@@ -37,6 +38,7 @@
 const { IN_PAGE_TEXT_WITH_MATH, effectiveMinResponseLength } = require('../../providerFactory');
 const {
     ensureProExtended, ensureArgon, ensureFlash, resolveGeminiModelChoice,
+    isDefaultHydrogenText,
 } = require('../../geminiModelSwitch');
 const {
     ensureComposerMode, resolveGeminiComposerMode,
@@ -308,6 +310,18 @@ module.exports = {
         /已达到.*(?:上限|限额|限制)/i,
         /已達到.*(?:上限|限額|限制)/i,
     ],
+    // Empty-state greeting ("你有什麼需要幫手？") sits in a container that
+    // matches OVERLAY_SEL ([class*="overlay"]). Without this skip,
+    // overlay_check returns unrecognized overlay stuck and Gemini exits 9
+    // before the Hydrogen model picker runs. Same pattern as ChatGPT's
+    // "What can I help with".
+    skipOverlayPatterns: [
+        /你有什麼需要幫手/,
+        /你有什么需要帮忙/,
+        /what do you need help with/i,
+        /how can i help you(?:\s+today)?/i,
+    ],
+    skipUndismissableFurniture: true,
 
     // ── Pre-input: model activation (Argon+high default; Pro / full-flash opt-in) ──
     preInputHook: async (page, cfg, logFn) => {
@@ -377,12 +391,13 @@ module.exports = {
             // Default / Pro-fallback path: newest Argon + high reasoning only.
             // A model-picker failure must not silently send under an existing
             // Flash, Pro, or Spark selection on a reused tab.
-            if (await ensureArgon(page, log)) {
-                log(`gemini: newest Argon + high reasoning active (${usingPro ? 'Pro fallback' : 'default'})`);
-                modelUsed = 'Argon';
+            if (await ensureArgon(page, log, (item) => {
+                modelUsed = isDefaultHydrogenText(item.text) ? 'Hydrogen' : 'Argon';
+            })) {
+                log(`gemini: newest ${modelUsed} + high reasoning active (${usingPro ? 'Pro fallback' : 'default'})`);
             } else {
                 throw Object.assign(
-                    new Error(`Gemini required model could not be verified — requested=${modelChoice}, target=newest Argon + high reasoning`),
+                    new Error(`Gemini required model could not be verified — requested=${modelChoice}, target=newest Hydrogen + high reasoning`),
                     { code: 'ERR_MODEL_DEGRADED' }
                 );
             }

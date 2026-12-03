@@ -17,12 +17,16 @@
  */
 
 const {
+    DEFAULT_HYDROGEN_MODEL,
     DEFAULT_ARGON_MODEL,
     DEFAULT_FLASH_MODEL,
     resolveGeminiModelChoice,
     isDefaultArgonText,
     isDefaultArgonItem,
+    isDefaultHydrogenText,
+    isDefaultHydrogenItem,
     pickNewestArgon,
+    pickNewestHydrogen,
     isDefaultArgonHighMenuState,
     isDefaultFlashText,
     isDefaultFlashItem,
@@ -66,6 +70,7 @@ console.log('T0: AGENTCHAT_GEMINI_MODEL routing (legacy flash must not fight Arg
 assert('unset maps to argon', resolveGeminiModelChoice(undefined), 'argon');
 assert('empty maps to argon', resolveGeminiModelChoice(''), 'argon');
 assert('argon stays argon', resolveGeminiModelChoice('argon'), 'argon');
+assert('hydrogen aliases to argon routing key', resolveGeminiModelChoice('hydrogen'), 'argon');
 assert('legacy flash aliases to argon', resolveGeminiModelChoice('flash'), 'argon');
 assert('legacy FLASH aliases to argon', resolveGeminiModelChoice('FLASH'), 'argon');
 assert('default aliases to argon', resolveGeminiModelChoice('default'), 'argon');
@@ -85,6 +90,19 @@ assert('rejects Flash', isDefaultArgonText('3.8 Flash 全面協助'), false);
 assert('rejects generic Flash composer label', isDefaultArgonText('Flash'), false);
 assert('rejects Spark', isDefaultArgonText('Spark'), false);
 assert('rejects Pro', isDefaultArgonText('3.1 Pro 進階數學和程式碼'), false);
+assert('rejects Hydrogen as Argon text', isDefaultArgonText('4 Hydrogen'), false);
+assert('rejects Neon as Argon text', isDefaultArgonText('4 Neon'), false);
+
+console.log('\nT1b: Hydrogen candidates (current daily model; never Neon/Argon/Flash)');
+assert('default hydrogen id is not a literal 4 pin', DEFAULT_HYDROGEN_MODEL.id !== '4-hydrogen');
+assert('default id describes newest-hydrogen', /newest-hydrogen/i.test(DEFAULT_HYDROGEN_MODEL.id));
+assert('accepts unversioned Hydrogen', isDefaultHydrogenText('Hydrogen'));
+assert('accepts 4 Hydrogen daily-assist label', isDefaultHydrogenText('日常協助 4 Hydrogen'));
+assert('accepts whitespace-normalized Hydrogen', isDefaultHydrogenText('  4 Hydrogen  '));
+assert('rejects Neon as Hydrogen', isDefaultHydrogenText('更深入的分析 4 Neon'), false);
+assert('rejects Argon as Hydrogen', isDefaultHydrogenText('4 Argon'), false);
+assert('rejects Flash as Hydrogen', isDefaultHydrogenText('3.8 Flash 全面協助'), false);
+assert('rejects Hydrogen Pro qualifier', isDefaultHydrogenText('Hydrogen Pro'), false);
 
 console.log('\nT2: menu proof distinguishes mode picker from Upload tools');
 const liveModeItems = [
@@ -147,6 +165,26 @@ assert('zero Argon candidates returns null', pickedArgon([
     { text: '3.1 Pro 進階數學和程式碼', dataModeId: '9d8c' },
 ]), null);
 
+const liveHydrogenMenu = [
+    { text: '自動 配合你的需要', dataModeId: 'auto', selected: false },
+    { text: '日常協助 4 Hydrogen', dataModeId: 'h4', selected: true },
+    { text: '更深入的分析 4 Neon', dataModeId: 'n4', selected: false },
+    { text: '思考水平', dataModeId: '', selected: false },
+];
+assert('live Hydrogen+Neon menu picks Hydrogen not Neon', pickedArgon(liveHydrogenMenu), '日常協助 4 Hydrogen');
+assert('Hydrogen beats leftover Argon when both exist', pickedArgon([
+    { text: '4 Argon', dataModeId: 'a4', selected: true },
+    { text: '日常協助 4 Hydrogen', dataModeId: 'h4', selected: false },
+    { text: '更深入的分析 4 Neon', dataModeId: 'n4', selected: false },
+]), '日常協助 4 Hydrogen');
+assert('selected Hydrogen item counts', isDefaultHydrogenItem({
+    text: '日常協助 4 Hydrogen', selected: true,
+}));
+assert('unselected Hydrogen item does not count', isDefaultHydrogenItem({
+    text: '日常協助 4 Hydrogen', selected: false,
+}), false);
+assert('pickNewestHydrogen ignores Neon', (pickNewestHydrogen(liveHydrogenMenu) || {}).text, '日常協助 4 Hydrogen');
+
 console.log('\nT4: default requires newest Argon AND high reasoning');
 const argonHigh = [
     { text: '3.8 Flash 全面協助', dataModeId: 'fbb1', selected: false },
@@ -161,6 +199,7 @@ assert('recognizes 高階推理 as high reasoning', isHighReasoningText('高階�
 assert('recognizes short 高 submenu row as high reasoning', isHighReasoningText('高'));
 assert('recognizes live zh-TW High row 高 詳盡徹底', isHighReasoningText('高 詳盡徹底'));
 assert('rejects live zh-TW Low row 低 快捷高效', isHighReasoningText('低 快捷高效'), false);
+assert('rejects live 2026-12-03 Low row 低 快速高效', isHighReasoningText('低 快速高效'), false);
 assert('rejects live zh-TW Medium row 中等 深度適中', isHighReasoningText('中等 深度適中'), false);
 assert('思考水平 is not itself high reasoning', isHighReasoningText('思考水平'), false);
 assert('recognizes 深度思考 as high reasoning', isHighReasoningText('深度思考'));
@@ -264,6 +303,29 @@ assert(
     false
 );
 
+const liveHydrogenThinkingLevels = [
+    { text: '自動 配合你的需要', dataModeId: 'auto', selected: false },
+    { text: '日常協助 4 Hydrogen', dataModeId: 'h4', selected: true },
+    { text: '更深入的分析 4 Neon', dataModeId: 'n4', selected: false },
+    { text: '思考水平', dataModeId: '', selected: false },
+    { text: '低 快速高效', dataModeId: '', selected: false },
+    { text: '中 深度適中', dataModeId: '', selected: false },
+    { text: '高 詳盡徹底', dataModeId: '', selected: true },
+];
+assert('live 2026-12-03 4 Hydrogen + 高 詳盡徹底 is default', isDefaultArgonHighMenuState(liveHydrogenThinkingLevels));
+assert('live 4 Hydrogen + Low thinking is not default', isDefaultArgonHighMenuState(
+    liveHydrogenThinkingLevels.map(item => ({
+        ...item,
+        selected: /4 Hydrogen/.test(item.text) || item.text.startsWith('低'),
+    }))
+), false);
+assert('selected Neon + high is not the Hydrogen default', isDefaultArgonHighMenuState(
+    liveHydrogenThinkingLevels.map(item => ({
+        ...item,
+        selected: /4 Neon/.test(item.text) || item.text.startsWith('高'),
+    }))
+), false);
+
 console.log('\nT5: zh-TW profile matches the live model-selector aria');
 locales.setLocale('zh_TW');
 assert('current zh-TW model selector is matched', locales.modelBtnCSS(), 'button[aria-label*="開模式選擇器"]');
@@ -285,7 +347,7 @@ const modelSwitchSource = fs.readFileSync(path.join(__dirname, '..', 'geminiMode
 const adapterSource = fs.readFileSync(path.join(__dirname, '..', 'providers', 'adapters', 'gemini.js'), 'utf8');
 assert('active menu path removed the self-excluding English predicate', !modelSwitchSource.includes('extRe.test(t) && !thinkRe.test(t)'));
 assert('active menu path retains an explicit Extended identity guard', modelSwitchSource.includes('thinkRe.test(t) && !/extend|扩展|延伸|延長|拡張/i.test(t)'));
-assert('default path calls ensureArgon', adapterSource.includes('ensureArgon(page, log)'));
+assert('default path calls ensureArgon', adapterSource.includes('ensureArgon(page, log,'));
 assert('legacy flash is aliased before routing', adapterSource.includes('resolveGeminiModelChoice'));
 assert('composer Argon aria is not a success predicate', modelSwitchSource.includes('isDefaultArgonHighMenuState'));
 assert('verified path always opens the model menu', modelSwitchSource.includes('open the verified model menu and inspect checked rows'));
@@ -346,5 +408,49 @@ assert(
     ])
 );
 
-console.log(`\n${pass} passed, ${fail} failed`);
-process.exit(fail ? 1 : 0);
+// Exercise receipt reporting without opening a browser or sending a prompt.
+(async () => {
+    console.log('\nT8: receipt names the verified daily model, including Argon fallback');
+    const modelPath = require.resolve('../geminiModelSwitch');
+    const composerPath = require.resolve('../geminiComposerMode');
+    const adapterPath = require.resolve('../providers/adapters/gemini');
+    require(composerPath);
+    const originalModel = require.cache[modelPath].exports;
+    const originalComposer = require.cache[composerPath].exports;
+    const originalAdapter = require.cache[adapterPath];
+    const originalChoice = process.env.AGENTCHAT_GEMINI_MODEL;
+    try {
+        delete process.env.AGENTCHAT_GEMINI_MODEL;
+        require.cache[composerPath].exports = {
+            ...originalComposer,
+            resolveGeminiComposerMode: () => 'chat',
+            ensureComposerMode: async () => true,
+        };
+        for (const model of ['Hydrogen', 'Argon']) {
+            require.cache[modelPath].exports = {
+                ...originalModel,
+                ensureArgon: async (_page, _log, onVerifiedModel) => {
+                    onVerifiedModel({ text: `4 ${model}`, selected: true });
+                    return true;
+                },
+            };
+            delete require.cache[adapterPath];
+            const adapter = require(adapterPath);
+            const cfg = {};
+            await adapter.preInputHook({}, cfg, () => {});
+            assert(`${model} verification reports ${model} in receipt`, cfg.model_used, model);
+        }
+    } finally {
+        require.cache[modelPath].exports = originalModel;
+        require.cache[composerPath].exports = originalComposer;
+        if (originalAdapter) require.cache[adapterPath] = originalAdapter;
+        else delete require.cache[adapterPath];
+        if (originalChoice === undefined) delete process.env.AGENTCHAT_GEMINI_MODEL;
+        else process.env.AGENTCHAT_GEMINI_MODEL = originalChoice;
+    }
+    console.log(`\n${pass} passed, ${fail} failed`);
+    process.exit(fail ? 1 : 0);
+})().catch(error => {
+    console.error(error);
+    process.exit(1);
+});
